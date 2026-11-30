@@ -240,9 +240,17 @@ def sync_habits(creds, lid, remote, state, today):
             hs[key] = {"gid": t["id"], "title": title, "stem": p.stem, "logged": False,
                        "rollover": props.get("rollover", "false").lower() == "true"}
             fresh.add(key)
+    have_habits = any(HABITS.glob("*.md"))
     for key, e in list(hs.items()):
         day = key.split("|", 1)[0]
         g = remote.get(e["gid"])
+        if have_habits and day == today.isoformat() and not (HABITS / (e["stem"] + ".md")).exists():
+            act(f"habit note gone, removing task: {e['title']}")
+            if g is not None and not DRY:
+                api(creds, "DELETE", f"/lists/{lid}/tasks/{e['gid']}")
+            if not DRY:
+                del hs[key]
+            continue
         if g is None:
             if key not in fresh and day < today.isoformat():
                 del hs[key]
