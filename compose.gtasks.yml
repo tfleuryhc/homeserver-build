@@ -1,0 +1,16 @@
+services:
+  gtasks:
+    build: ./gtasks
+    container_name: gtasks
+    restart: unless-stopped
+    command: ["python", "importer.py"]
+    environment:
+      - TZ=America/Toronto
+      - GTASKS_DRYRUN=0
+    volumes:
+      - ${VAULT_DIR}/01-Databases/TaskDB:/tasks
+      - ./google/token.json:/g/token.json:ro
+    networks: [egress]
+    cap_drop: [ALL]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
