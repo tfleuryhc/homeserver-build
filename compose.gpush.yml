@@ -1,0 +1,19 @@
+services:
+  gpush:
+    build: ./gpush
+    container_name: gpush
+    restart: unless-stopped
+    environment:
+      - TZ=America/Toronto
+      - GPUSH_DRYRUN=0
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}/01-Databases/TaskDB:/tasks
+      - ${VAULT_DIR}/01-Databases/HabitDB:/habits:ro
+      - ${VAULT_DIR}/01-Databases/LogDB/Habits:/logs
+      - ./google/token.json:/g/token.json:ro
+      - ./data/gpush:/data
+    networks: [egress]

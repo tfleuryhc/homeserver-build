@@ -7,6 +7,7 @@ services:
     environment:
       - TZ=America/Toronto
       - GTASKS_DRYRUN=0
+      - GTASKS_SKIP_LISTS=Daily Routine,Server
     volumes:
       - ${VAULT_DIR}/01-Databases/TaskDB:/tasks
       - ./google/token.json:/g/token.json:ro
