@@ -1,0 +1,15 @@
+services:
+  tasks:
+    build: ./tasks
+    container_name: taskreminder
+    restart: unless-stopped
+    env_file: bridge.env
+    depends_on: [ntfy]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}/01-Databases/TaskDB:/tasks:ro
+      - ./data/tasks:/data
+    networks: [backend]
