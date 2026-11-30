@@ -1,0 +1,14 @@
+services:
+  bridge:
+    build: ./bridge
+    container_name: bridge
+    restart: unless-stopped
+    env_file: bridge.env
+    depends_on: [ntfy]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}:/vault
+      - ./data/bridge:/data
+    networks: [backend]

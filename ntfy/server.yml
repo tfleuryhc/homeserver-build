@@ -1,0 +1,14 @@
+base-url: "https://ntfy.example.com"
+listen-http: ":80"
+behind-proxy: true
+
+cache-file: "/var/cache/ntfy/cache.db"
+cache-duration: "72h"
+
+auth-file: "/var/lib/ntfy/user.db"
+auth-default-access: "deny-all"
+
+upstream-base-url: "https://ntfy.sh"
+
+visitor-request-limit-burst: 300
+visitor-request-limit-replenish: "1s"

@@ -1,0 +1,15 @@
+services:
+  icloud:
+    build: ./icloud
+    container_name: icloud
+    restart: unless-stopped
+    command: ["python", "importer.py"]
+    env_file: icloud.env
+    environment: ["TZ=America/Toronto"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}/01-Databases/EvDB:/events
+    networks: [egress]

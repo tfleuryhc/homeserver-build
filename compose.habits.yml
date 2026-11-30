@@ -1,0 +1,15 @@
+services:
+  habits:
+    build: ./habits
+    container_name: habits
+    restart: unless-stopped
+    env_file: bridge.env
+    depends_on: [ntfy]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}/01-Databases/HabitDB:/habits:ro
+      - ./data/habits:/data
+    networks: [backend]

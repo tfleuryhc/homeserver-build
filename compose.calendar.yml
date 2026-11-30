@@ -1,0 +1,15 @@
+services:
+  calendar:
+    build: ./calendar
+    container_name: calendar
+    restart: unless-stopped
+    env_file: bridge.env
+    depends_on: [ntfy]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}/01-Databases/EvDB:/events:ro
+      - ./data/calendar:/data
+    networks: [backend]

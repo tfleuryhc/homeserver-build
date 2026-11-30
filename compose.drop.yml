@@ -1,0 +1,31 @@
+services:
+  drop:
+    build: ./drop
+    container_name: drop
+    restart: unless-stopped
+    env_file: drop.env
+    environment: ["HOME=/tmp", "TZ=America/Toronto"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m"]
+    volumes:
+      - ./data/intake:/intake
+      - ./data/drop:/drop:ro
+    networks: [backend, egress]
+  review:
+    build: ./bridge
+    container_name: review
+    command: ["python", "review.py"]
+    restart: unless-stopped
+    env_file: [bridge.env, review.env]
+    depends_on: [ntfy]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}:/vault
+      - ./data/intake:/intake
+      - ./data/drop:/drop
+    networks: [backend]

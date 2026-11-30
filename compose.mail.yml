@@ -1,0 +1,14 @@
+services:
+  mailin:
+    build: ./bridge
+    container_name: mailin
+    command: ["python", "mailin.py"]
+    restart: unless-stopped
+    env_file: [bridge.env, mail.env]
+    depends_on: [ntfy]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}:/vault
+    networks: [backend, egress]
