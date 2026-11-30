@@ -1,0 +1,15 @@
+services:
+  vaultwatch:
+    build: ./vaultwatch
+    container_name: vaultwatch
+    restart: unless-stopped
+    environment:
+      - TZ=America/Toronto
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}:/vault:ro
+      - ${VAULT_DIR}/01-Databases/LogDB/Audit:/out/audit
+    networks: [backend]

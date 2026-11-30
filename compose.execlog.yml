@@ -1,0 +1,16 @@
+services:
+  execlog:
+    build: ./execlog
+    container_name: execlog
+    restart: unless-stopped
+    environment:
+      - TZ=America/Toronto
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${DOCKER_LOGS_DIR}:/dockerlogs:ro
+      - ${VAULT_DIR}/01-Databases/LogDB/Executions:/out
+      - ./data/execlog:/data
+    networks: [backend]
