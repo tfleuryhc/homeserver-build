@@ -1,0 +1,16 @@
+services:
+  evsync:
+    build: ./evsync
+    container_name: evsync
+    restart: unless-stopped
+    environment:
+      - TZ=America/Toronto
+      - EVSYNC_DRYRUN=0
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULT_DIR}/01-Databases/EvDB:/events:ro
+      - ./google/token.json:/g/token.json:ro
+    networks: [egress]
