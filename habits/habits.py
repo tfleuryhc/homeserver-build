@@ -1,3 +1,6 @@
+import os, json, time, threading
+from datetime import datetime as _dt
+from zoneinfo import ZoneInfo as _Z
 import json
 import os
 import re
@@ -9,6 +12,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 HABITS = Path("/habits")
+LOGS = Path("/logs")
 STATE = Path("/data/state.json")
 NTFY = os.environ.get("NTFY_URL", "http://ntfy:80").rstrip("/")
 TOKEN = os.environ["NTFY_TOKEN"]
@@ -56,14 +60,88 @@ def due_time(props, now):
     return now.replace(hour=hh, minute=mm, second=0, microsecond=0)
 
 
+def logged_today(today):
+    out = set()
+    for p in LOGS.glob(f"{today}*.md"):
+        try:
+            props = read_props(p)
+        except OSError:
+            continue
+        if props.get("date") != today:
+            continue
+        m = re.search(r"\[\[(.+?)\]\]", props.get("habit", ""))
+        if m:
+            out.add(m.group(1).split("|")[0])
+    return out
+
+
+DONE_TOPIC = "vault-habit-done"
+DONE_URL = os.environ.get("DONE_URL", "").rstrip("/")
+DONE_TOKEN = os.environ.get("DONE_TOKEN", "")
+
+
+def safe(n):
+    return n.replace('"', "'").replace("\n", " ")
+
+
 def send(name):
-    r = requests.post(
-        f"{NTFY}/{TOPIC}",
-        data=name.encode("utf-8"),
-        headers={"Authorization": f"Bearer {TOKEN}", "Title": "Habit", "Tags": "white_check_mark"},
-        timeout=10,
+    base = os.environ["NTFY_URL"].rstrip("/")
+    headers = {
+        "Authorization": "Bearer " + os.environ["NTFY_TOKEN"],
+        "Title": "Habit",
+        "Tags": "white_check_mark",
+    }
+    if DONE_URL and DONE_TOKEN:
+        headers["Actions"] = (
+            f'http, Done, {DONE_URL}/{DONE_TOPIC}, method=POST, '
+            f'headers.Authorization=Bearer {DONE_TOKEN}, body="{safe(name)}", clear=true'
+        ).encode("utf-8")
+    requests.post(base + "/vault-habits", data=name.encode("utf-8"), headers=headers, timeout=15)
+
+
+def log_done(name):
+    now = _dt.now(_Z(os.environ.get("TZ", "UTC")))
+    today = now.strftime("%Y-%m-%d")
+    real = None
+    for p in HABITS.glob("*.md"):
+        if safe(p.stem) == name.strip():
+            real = p.stem
+            break
+    if real is None:
+        print("done: unknown habit", repr(name), flush=True)
+        return
+    if real in logged_today(today):
+        print("done: already logged", real, flush=True)
+        return
+    hhmm = now.strftime("%H%M")
+    note = LOGS / f"{today} {hhmm} {real}.md"
+    note.write_text(
+        "---\n"
+        "db: log\ntype: habit\n"
+        f'habit: "[[{real}]]"\n'
+        f"date: {today}\ntime: {now.strftime('%H:%M')}\nsource: ntfy-done\n"
+        "---\n"
     )
-    r.raise_for_status()
+    print("done: logged", real, flush=True)
+
+
+def done_listener():
+    url = os.environ["NTFY_URL"].rstrip("/") + "/" + DONE_TOPIC + "/json"
+    hdr = {"Authorization": "Bearer " + os.environ["NTFY_TOKEN"]}
+    while True:
+        try:
+            with requests.get(url, headers=hdr, stream=True, timeout=(10, 120)) as r:
+                r.raise_for_status()
+                print("done listener connected", flush=True)
+                for line in r.iter_lines():
+                    if not line:
+                        continue
+                    ev = json.loads(line)
+                    if ev.get("event") == "message":
+                        log_done(ev.get("message", ""))
+        except Exception as e:
+            print("done listener:", url, e, flush=True)
+        time.sleep(10)
 
 
 def tick(state):
@@ -71,12 +149,13 @@ def tick(state):
     now = datetime.now(TZ)
     today = now.strftime("%Y-%m-%d")
     done = state.setdefault(today, [])
+    logged = logged_today(today)
     for path in sorted(HABITS.glob("*.md")):
         props = read_props(path)
         if props.get("db", "").lower() != "habit":
             continue
         name = path.stem
-        if name in done or not runs_today(props.get("days"), now.weekday()):
+        if name in done or name in logged or not runs_today(props.get("days"), now.weekday()):
             continue
         due = due_time(props, now)
         if due <= now < due + GRACE:
@@ -95,6 +174,7 @@ def tick(state):
 
 
 def main():
+    threading.Thread(target=done_listener, daemon=True).start()
     print(f"{datetime.now(TZ):%H:%M:%S} habits started; watching {HABITS}", flush=True)
     try:
         state = json.loads(STATE.read_text())

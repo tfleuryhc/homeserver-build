@@ -9,7 +9,11 @@ services:
     cap_drop: [ALL]
     read_only: true
     tmpfs: ["/tmp"]
+    environment:
+      - DONE_URL=${DONE_URL}
+      - DONE_TOKEN=${DONE_TOKEN}
     volumes:
       - ${VAULT_DIR}/01-Databases/HabitDB:/habits:ro
+      - ${VAULT_DIR}/01-Databases/LogDB/Habits:/logs
       - ./data/habits:/data
     networks: [backend]

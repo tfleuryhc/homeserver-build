@@ -206,6 +206,21 @@ def log_habit(e, g):
     write(path, text)
 
 
+def logged_stems(day):
+    out = set()
+    for p in LOGS.glob(f"{day}*.md"):
+        try:
+            props, _ = read_note(p)
+        except OSError:
+            continue
+        if props.get("date") != day:
+            continue
+        m = re.search(r"\[\[(.+?)\]\]", props.get("habit", ""))
+        if m:
+            out.add(m.group(1).split("|")[0])
+    return out
+
+
 def sync_habits(creds, lid, remote, state, today):
     hs = state.setdefault("habits", {})
     fresh = set()
@@ -233,8 +248,15 @@ def sync_habits(creds, lid, remote, state, today):
                 del hs[key]
             continue
         done = g.get("status") == "completed"
+        has_log = e["stem"] in logged_stems(day)
+        if has_log and not done:
+            act(f"complete in google (logged in vault): {e['title']}")
+            if not DRY:
+                api(creds, "PATCH", f"/lists/{lid}/tasks/{e['gid']}", json={"status": "completed"})
+            done = True
         if done and not e["logged"]:
-            log_habit(e, g)
+            if not has_log:
+                log_habit(e, g)
             e["logged"] = True
         if day < today.isoformat():
             if not done and not e.get("rollover"):
