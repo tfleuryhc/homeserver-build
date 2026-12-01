@@ -3,7 +3,7 @@ services:
     build: ./calendar
     container_name: calendar
     restart: unless-stopped
-    env_file: bridge.env
+    env_file: [bridge.env, ntfy-calendar.env]
     depends_on: [ntfy]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]

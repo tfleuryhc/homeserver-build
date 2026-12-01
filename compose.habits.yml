@@ -3,17 +3,16 @@ services:
     build: ./habits
     container_name: habits
     restart: unless-stopped
-    env_file: bridge.env
+    env_file: [bridge.env, ntfy-habits.env]
     depends_on: [ntfy]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true
     tmpfs: ["/tmp"]
     environment:
-      - DONE_URL=${DONE_URL}
-      - DONE_TOKEN=${DONE_TOKEN}
+      - HABIT_CLICK=${HABIT_CLICK}
     volumes:
       - ${VAULT_DIR}/01-Databases/HabitDB:/habits:ro
-      - ${VAULT_DIR}/01-Databases/LogDB/Habits:/logs
+      - ${VAULT_DIR}/01-Databases/LogDB/Habits:/logs:ro
       - ./data/habits:/data
     networks: [backend]

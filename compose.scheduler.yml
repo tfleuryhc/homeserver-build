@@ -3,7 +3,7 @@ services:
     build: ./scheduler
     container_name: scheduler
     restart: unless-stopped
-    env_file: bridge.env
+    env_file: [bridge.env, ntfy-scheduler.env]
     environment:
       - SCHED_DRYRUN=0
     depends_on: [ntfy]

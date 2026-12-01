@@ -6,6 +6,7 @@ services:
     environment:
       - TZ=America/Toronto
       - GPUSH_DRYRUN=0
+      - GPUSH_INTERVAL_MIN=2
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true
