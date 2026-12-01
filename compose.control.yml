@@ -3,7 +3,7 @@ services:
     build: ./control
     container_name: control
     restart: unless-stopped
-    env_file: [bridge.env, control.env]
+    env_file: [bridge.env, ntfy-control.env, control.env]
     environment: ["HOME=/tmp"]
     depends_on: [ntfy]
     security_opt: ["no-new-privileges:true"]

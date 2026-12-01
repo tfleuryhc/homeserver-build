@@ -4,7 +4,7 @@ services:
     container_name: mailin
     command: ["python", "mailin.py"]
     restart: unless-stopped
-    env_file: [bridge.env, mail.env]
+    env_file: [bridge.env, ntfy-alerts.env, mail.env]
     depends_on: [ntfy]
     security_opt: ["no-new-privileges:true"]
     read_only: true

@@ -18,7 +18,7 @@ services:
     container_name: review
     command: ["python", "review.py"]
     restart: unless-stopped
-    env_file: [bridge.env, review.env]
+    env_file: [bridge.env, ntfy-review.env, review.env]
     depends_on: [ntfy]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
