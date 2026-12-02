@@ -8,3 +8,4 @@ google/
 secrets/
 tenants/
 ts-portal.env
+portal-cf.env

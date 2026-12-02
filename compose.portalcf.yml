@@ -1,0 +1,26 @@
+services:
+  portal-cf:
+    build:
+      context: ./portal
+      additional_contexts:
+        common: ./bridge
+    container_name: portal-cf
+    restart: unless-stopped
+    env_file: [portal-cf.env]
+    environment:
+      - HOME=/tmp
+      - PORTAL_AUTH=cloudflare
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - ${VAULTS_DIR}:/vaults
+      - ${VAULT_DIR}:/vaults/tristan
+      - ./tenants:/config:ro
+    networks: [cfnet, egress]
+  cloudflared:
+    networks: [cfnet]
+networks:
+  cfnet:
+    internal: true

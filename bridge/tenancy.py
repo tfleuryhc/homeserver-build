@@ -17,8 +17,9 @@ ALL_FEATURES = ["notes", "tasks", "calendar", "msg", "google", "icloud", "mail",
 
 
 class Member:
-    def __init__(self, name, vault, prefix, features, quotas, emails, tz=None, logins=()):
+    def __init__(self, name, vault, prefix, features, quotas, emails, tz=None, logins=(), display=None):
         self.name = name
+        self.display = (display or name).strip()[:24] or name
         self.logins = [str(x).lower() for x in logins]
         self.tzname = tz or os.environ.get("TZ", "America/Toronto")
         self.tz = ZoneInfo(self.tzname)
@@ -96,7 +97,8 @@ def _parse(data):
         vaults.add(vault)
         emails.update(mails)
         members[name] = Member(name, vault, prefix, d.get("features", []), d.get("quotas") or {}, mails,
-                                tz=str(tz) if tz is not None else None, logins=logins)
+                                tz=str(tz) if tz is not None else None, logins=logins,
+                                display=str(d.get("display") or "")[:24] or None)
     if not members:
         raise ValueError("users.yml has no members")
     return members
