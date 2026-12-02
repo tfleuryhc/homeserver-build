@@ -17,8 +17,9 @@ ALL_FEATURES = ["notes", "tasks", "calendar", "msg", "google", "icloud", "mail",
 
 
 class Member:
-    def __init__(self, name, vault, prefix, features, quotas, emails, tz=None):
+    def __init__(self, name, vault, prefix, features, quotas, emails, tz=None, logins=()):
         self.name = name
+        self.logins = [str(x).lower() for x in logins]
         self.tzname = tz or os.environ.get("TZ", "America/Toronto")
         self.tz = ZoneInfo(self.tzname)
         self.vault = Path(vault)
@@ -58,7 +59,7 @@ class Member:
 
 def _parse(data):
     root = VAULTS_ROOT.resolve()
-    members, prefixes, vaults, emails = {}, set(), set(), set()
+    members, prefixes, vaults, emails, logins_seen = {}, set(), set(), set(), set()
     for name, d in (data.get("members") or {}).items():
         name = str(name)
         if not NAME_RE.match(name):
@@ -86,11 +87,16 @@ def _parse(data):
         for e in mails:
             if e in emails:
                 raise ValueError(f"{name}: email {e!r} belongs to another member")
+        logins = [str(x).strip().lower() for x in d.get("logins", []) if str(x).strip()]
+        for lg in logins:
+            if lg in logins_seen:
+                raise ValueError(f"{name}: login {lg!r} belongs to another member")
+            logins_seen.add(lg)
         prefixes.add(prefix)
         vaults.add(vault)
         emails.update(mails)
         members[name] = Member(name, vault, prefix, d.get("features", []), d.get("quotas") or {}, mails,
-                                tz=str(tz) if tz is not None else None)
+                                tz=str(tz) if tz is not None else None, logins=logins)
     if not members:
         raise ValueError("users.yml has no members")
     return members
@@ -130,6 +136,16 @@ class Registry:
 
     def get(self, name):
         return self._members.get(name)
+
+    def by_login(self, login):
+        """The member who owns this Tailscale login, or None. Never guesses."""
+        login = (login or "").strip().lower()
+        if not login:
+            return None
+        for m in self._members.values():
+            if login in m.logins:
+                return m
+        return None
 
     def default(self):
         """The owner's own member (prefix 'vault'), for code that does not know about users yet."""

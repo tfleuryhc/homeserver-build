@@ -230,3 +230,65 @@ def run(member, word, rest, now):
     if word == "done":
         return finish(member, rest, now)
     return None
+
+
+INBOX_DIR = "00-Input/Inbox"
+
+
+def write_inbox_note(member, title, body, now, source="portal", inbox=INBOX_DIR):
+    """A note in the member's Inbox, in the same shape the bridge writes. Returns the file name."""
+    title = " ".join((title or "").split()) or " ".join((body or "").split())[:60] or "Note"
+    body = (body or "")[:32000]
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "note"
+    member.path(inbox).mkdir(parents=True, exist_ok=True)
+    base = f"{now:%Y-%m-%d-%H%M}-{slug}"
+    text = ("---\ntype: note\nstatus: inbox\n" f"created: {now:%Y-%m-%dT%H:%M}\nsource: {source}\n"
+            "tags: [type/note]\n---\n\n" f"# {title}\n\n{body}\n")
+    n = 1
+    while True:
+        fn = base + ("" if n == 1 else f"-{n}") + ".md"
+        try:
+            with open(member.path(f"{inbox}/{fn}"), "x", encoding="utf-8") as f:
+                f.write(text)
+            return fn
+        except FileExistsError:
+            n += 1
+
+
+def recent_inbox(member, limit=10, inbox=INBOX_DIR):
+    files = []
+    for p in member.md_files(inbox):
+        try:
+            files.append((p.stat().st_mtime, p))
+        except OSError:
+            continue
+    out = []
+    for _, p in sorted(files, key=lambda x: x[0], reverse=True)[:limit]:
+        try:
+            out.append(read_note(p)[1])
+        except OSError:
+            continue
+    return out
+
+
+def complete_task(member, stem):
+    """Mark the open task whose file name (without .md) is exactly this one as done."""
+    for p, _, _ in open_tasks(member):
+        if p.stem == stem:
+            return set_status(p, "done")
+    return False
+
+
+def dispatch(member, text, now):
+    """One line of text in, one reply out: the same words the phone commands use."""
+    text = text.strip()
+    words = text.split()
+    word = words[0].lower() if words else ""
+    rest = text[len(words[0]):].strip() if words else ""
+    if word == "ping":
+        return "pong " + now.strftime("%H:%M:%S")
+    if word == "help":
+        return help_text()
+    if word in WORDS:
+        return run(member, word, rest, now)
+    return f"Unknown command: {word or '(empty)'}. Type help."
