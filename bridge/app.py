@@ -1,4 +1,8 @@
-"""Minimal bridge: ntfy topics -> Markdown notes in the vault, plus two commands."""
+"""Bridge: ntfy topics -> Markdown notes in each member's vault, plus two commands.
+
+Tenant-aware: members come from users.yml (see tenancy.py). Without that file it runs
+exactly as before, for one vault mounted at /vault."""
+import collections
 import datetime as dt
 import json
 import os
@@ -9,39 +13,69 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+import tenancy
+
 NTFY = os.environ.get("NTFY_URL", "http://ntfy:80").rstrip("/")
 TOKEN = os.environ["NTFY_TOKEN"]
 TZ = ZoneInfo(os.environ.get("TZ", "America/Toronto"))
-VAULT = Path(os.environ.get("VAULT_PATH", "/vault"))
-INBOX = VAULT / os.environ.get("INBOX_DIR", "00-Input/Inbox")
+INBOX_DIR = os.environ.get("INBOX_DIR", "00-Input/Inbox")
 STATE = Path(os.environ.get("DATA_PATH", "/data")) / "state.json"
-T_IN = os.environ.get("TOPIC_INBOX", "vault-inbox")
-T_CMD = os.environ.get("TOPIC_CMD", "vault-cmd")
-T_REPLY = os.environ.get("TOPIC_REPLY", "vault-reply")
 OTHER = {w for w in os.environ.get("OTHER_COMMANDS", "").lower().split(",") if w}
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+MAX_BODY = 32000
+
+REG = tenancy.Registry()
+HITS = collections.defaultdict(collections.deque)
+
+# Names that mailin.py and review.py import from this module. Keep them working.
+_DEFAULT = REG.default()
+VAULT = _DEFAULT.vault
+INBOX = _DEFAULT.path(INBOX_DIR)
+T_IN, T_CMD, T_REPLY = _DEFAULT.topic("inbox"), _DEFAULT.topic("cmd"), _DEFAULT.topic("reply")
+
+
+class RateLimited(Exception):
+    pass
 
 
 def log(*args):
     print(time.strftime("%H:%M:%S"), *args, flush=True)
 
 
-def reply(text, title="Bridge"):
-    requests.post(f"{NTFY}/{T_REPLY}", data=text.encode(), headers={**AUTH, "Title": title}, timeout=15)
+def reply(text, title="Bridge", member=None):
+    member = member or REG.default()
+    requests.post(f"{NTFY}/{member.topic('reply')}", data=text.encode(), headers={**AUTH, "Title": title}, timeout=15)
 
 
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "note"
 
 
-def save_note(title, body):
+def allowed(member):
+    limit = int(member.quotas.get("msgs_per_hour", 600))
+    now = time.time()
+    q = HITS[member.name]
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= limit:
+        return False
+    q.append(now)
+    return True
+
+
+def save_note(title, body, member=None):
+    member = member or REG.default()
+    if not allowed(member):
+        raise RateLimited(member.name)
     now = dt.datetime.now(TZ)
+    body = (body or "")[:MAX_BODY]
     title = " ".join((title or "").split()) or " ".join(body.split())[:60] or "Note"
-    INBOX.mkdir(parents=True, exist_ok=True)
+    inbox = member.path(INBOX_DIR)
+    inbox.mkdir(parents=True, exist_ok=True)
     base = f"{now:%Y-%m-%d-%H%M}-{slug(title)}"
     n = 1
     while True:
-        path = INBOX / (base + ("" if n == 1 else f"-{n}") + ".md")
+        path = inbox / (base + ("" if n == 1 else f"-{n}") + ".md")
         try:
             with open(path, "x", encoding="utf-8") as f:
                 f.write(
@@ -64,15 +98,33 @@ def command(text):
     return f"Unknown command: {word or '(empty)'}. Send help."
 
 
-def handle(m):
-    topic, body = m.get("topic"), m.get("message", "")
-    if topic == T_IN:
-        path = save_note(m.get("title", ""), body)
-        reply(f"Saved to Inbox: {path.name}", "Saved")
-    elif topic == T_CMD:
+def build_routes():
+    routes = {}
+    for m in REG.members():
+        if m.has("notes"):
+            routes[m.topic("inbox")] = (m, "inbox")
+            routes[m.topic("cmd")] = (m, "cmd")
+    return routes
+
+
+def handle(m, routes):
+    route = routes.get(m.get("topic"))
+    if not route:
+        return
+    member, kind = route
+    body = m.get("message", "")
+    if kind == "inbox":
+        try:
+            path = save_note(m.get("title", ""), body, member)
+        except RateLimited:
+            reply("Too many notes this hour; this one was not saved.", "Slow down", member)
+            return
+        reply(f"Saved to Inbox: {path.name}", "Saved", member)
+    elif kind == "cmd":
         words = body.strip().split()
-        if not words or words[0].lower() not in OTHER:
-            reply(command(body), "Reply")
+        if member.has("drop") and words and words[0].lower() in OTHER:
+            return  # review.py answers these
+        reply(command(body), "Reply", member)
 
 
 def load_since():
@@ -89,24 +141,34 @@ def save_since(value):
 
 def run():
     since = load_since()
-    log("bridge started; vault =", VAULT)
+    log("bridge started; members =", [m.name for m in REG.members()])
     while True:
         try:
-            url = f"{NTFY}/{T_IN},{T_CMD}/json"
+            version = REG.refresh()
+            routes = build_routes()
+            if not routes:
+                log("no members with the notes feature")
+                time.sleep(30)
+                continue
+            url = f"{NTFY}/{','.join(routes)}/json"
             with requests.get(url, headers=AUTH, params={"since": since}, stream=True, timeout=(10, 90)) as r:
                 r.raise_for_status()
                 for line in r.iter_lines():
+                    if REG.refresh() != version:
+                        log("users.yml changed; reconnecting")
+                        break
                     if not line:
                         continue
                     m = json.loads(line)
                     if m.get("event") != "message":
                         continue
                     try:
-                        handle(m)
+                        handle(m, routes)
                     except Exception as e:
                         log("handle error:", repr(e))
                     since = m["id"]
                     save_since(since)
+            time.sleep(1)
         except Exception as e:
             log("stream error:", repr(e))
             time.sleep(10)

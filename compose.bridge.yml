@@ -6,9 +6,14 @@ services:
     env_file: bridge.env
     depends_on: [ntfy]
     security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     read_only: true
     tmpfs: ["/tmp"]
+    environment:
+      HOME: /tmp
     volumes:
-      - ${VAULT_DIR}:/vault
+      - ${VAULTS_DIR}:/vaults
+      - ${VAULT_DIR}:/vaults/tristan
+      - ./tenants:/config:ro
       - ./data/bridge:/data
     networks: [backend]
