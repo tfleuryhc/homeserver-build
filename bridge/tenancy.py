@@ -5,6 +5,7 @@ file it falls back to one legacy member, so services keep working exactly as bef
 import os
 import re
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import yaml
 
@@ -16,8 +17,10 @@ ALL_FEATURES = ["notes", "tasks", "calendar", "msg", "google", "icloud", "mail",
 
 
 class Member:
-    def __init__(self, name, vault, prefix, features, quotas, emails):
+    def __init__(self, name, vault, prefix, features, quotas, emails, tz=None):
         self.name = name
+        self.tzname = tz or os.environ.get("TZ", "America/Toronto")
+        self.tz = ZoneInfo(self.tzname)
         self.vault = Path(vault)
         self.prefix = prefix
         self.features = list(features)
@@ -37,6 +40,20 @@ class Member:
         if p != root and root not in p.parents:
             raise PermissionError(f"{rel!r} leaves the vault of {self.name}")
         return p
+
+    def md_files(self, rel, pattern="*.md"):
+        """Markdown files directly inside a folder of this vault, sorted. A file that is a
+        link pointing outside the vault is skipped, never followed."""
+        base = self.path(rel)
+        if not base.is_dir():
+            return []
+        root, out = self.vault.resolve(), []
+        for p in sorted(base.glob(pattern)):
+            try:
+                out.append(self.path(p.relative_to(root).as_posix()))
+            except (PermissionError, ValueError):
+                continue
+        return out
 
 
 def _parse(data):
@@ -59,6 +76,12 @@ def _parse(data):
             raise ValueError(f"{name}: ntfy_prefix must be 'u-{name}' (or 'vault' for the owner's own account)")
         if prefix in prefixes:
             raise ValueError(f"{name}: ntfy_prefix {prefix!r} is already used")
+        tz = d.get("tz")
+        if tz is not None:
+            try:
+                ZoneInfo(str(tz))
+            except Exception:
+                raise ValueError(f"{name}: unknown time zone {tz!r}")
         mails = [str(e).lower() for e in d.get("emails", [])]
         for e in mails:
             if e in emails:
@@ -66,7 +89,8 @@ def _parse(data):
         prefixes.add(prefix)
         vaults.add(vault)
         emails.update(mails)
-        members[name] = Member(name, vault, prefix, d.get("features", []), d.get("quotas") or {}, mails)
+        members[name] = Member(name, vault, prefix, d.get("features", []), d.get("quotas") or {}, mails,
+                                tz=str(tz) if tz is not None else None)
     if not members:
         raise ValueError("users.yml has no members")
     return members

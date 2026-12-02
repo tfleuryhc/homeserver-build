@@ -1,6 +1,9 @@
 services:
   habits:
-    build: ./habits
+    build:
+      context: ./habits
+      additional_contexts:
+        common: ./bridge
     container_name: habits
     restart: unless-stopped
     env_file: [bridge.env, ntfy-habits.env]
@@ -11,8 +14,10 @@ services:
     tmpfs: ["/tmp"]
     environment:
       - HABIT_CLICK=${HABIT_CLICK}
+      - HOME=/tmp
     volumes:
-      - ${VAULT_DIR}/01-Databases/HabitDB:/habits:ro
-      - ${VAULT_DIR}/01-Databases/LogDB/Habits:/logs:ro
+      - ${VAULTS_DIR}:/vaults:ro
+      - ${VAULT_DIR}:/vaults/tristan:ro
+      - ./tenants:/config:ro
       - ./data/habits:/data
     networks: [backend]

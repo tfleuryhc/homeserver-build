@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 import tenancy
+import vaultcmd
 
 NTFY = os.environ.get("NTFY_URL", "http://ntfy:80").rstrip("/")
 TOKEN = os.environ["NTFY_TOKEN"]
@@ -88,13 +89,27 @@ def save_note(title, body, member=None):
             n += 1
 
 
-def command(text):
-    words = text.strip().split()
+def command(text, member=None):
+    member = member or REG.default()
+    text = text.strip()
+    words = text.split()
     word = words[0].lower() if words else ""
+    rest = text[len(words[0]):].strip() if words else ""
     if word == "ping":
-        return "pong " + dt.datetime.now(TZ).strftime("%H:%M:%S")
+        return "pong " + dt.datetime.now(member.tz).strftime("%H:%M:%S")
     if word == "help":
-        return "Commands: help, ping"
+        return vaultcmd.help_text() if member.has("tasks") else "Commands: help, ping"
+    if word in vaultcmd.WORDS and member.has("tasks"):
+        if word == "task" and not allowed(member):
+            return "Too many tasks this hour; this one was not saved."
+        try:
+            return vaultcmd.run(member, word, rest, dt.datetime.now(member.tz))
+        except PermissionError:
+            log("blocked path for", member.name, word)
+            return "That could not be done."
+        except OSError as e:
+            log("command failed for", member.name, word, repr(e))
+            return "That could not be saved. Try again later."
     return f"Unknown command: {word or '(empty)'}. Send help."
 
 
@@ -124,7 +139,7 @@ def handle(m, routes):
         words = body.strip().split()
         if member.has("drop") and words and words[0].lower() in OTHER:
             return  # review.py answers these
-        reply(command(body), "Reply", member)
+        reply(command(body, member), "Reply", member)
 
 
 def load_since():

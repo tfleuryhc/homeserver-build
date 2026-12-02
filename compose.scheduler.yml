@@ -1,20 +1,24 @@
 services:
   scheduler:
-    build: ./scheduler
+    build:
+      context: ./scheduler
+      additional_contexts:
+        common: ./bridge
     container_name: scheduler
     restart: unless-stopped
     env_file: [bridge.env, ntfy-scheduler.env]
     environment:
       - SCHED_DRYRUN=0
+      - HOME=/tmp
     depends_on: [ntfy]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true
     tmpfs: ["/tmp"]
     volumes:
-      - ${VAULT_DIR}/01-Databases/EvDB:/events:ro
-      - ${VAULT_DIR}/01-Databases/HabitDB:/habits:ro
-      - ${VAULT_DIR}/01-Databases/TaskDB:/tasks:ro
+      - ${VAULTS_DIR}:/vaults
+      - ${VAULT_DIR}:/vaults/tristan
+      - ./tenants:/config:ro
       - ./google/token.json:/g/token.json:ro
       - ./data/scheduler:/data
-    networks: [egress]
+    networks: [backend, egress]

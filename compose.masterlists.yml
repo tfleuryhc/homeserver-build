@@ -1,15 +1,20 @@
 services:
   masterlists:
-    build: ./masterlists
+    build:
+      context: ./masterlists
+      additional_contexts:
+        common: ./bridge
     container_name: masterlists
     restart: unless-stopped
     environment:
       - TZ=America/Toronto
+      - HOME=/tmp
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true
     tmpfs: ["/tmp"]
     volumes:
-      - ${VAULT_DIR}/01-Databases:/db:ro
-      - ${VAULT_DIR}/02-Masterlists:/out
+      - ${VAULTS_DIR}:/vaults
+      - ${VAULT_DIR}:/vaults/tristan
+      - ./tenants:/config:ro
     networks: [backend]
